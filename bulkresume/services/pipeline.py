@@ -124,10 +124,16 @@ def process_resume(resume_id: int) -> None:
         # it to the same failing LLM, and cost a full OCR pass (tens of
         # seconds) for nothing. Garbled text still gets the deep-dive.
         llm_failed_on_clean_text = needs_review and score.text_quality_score >= 60
-        if score.needs_ocr_deep_dive(threshold=OCR_DEEP_DIVE_SCORE_THRESHOLD) and not llm_failed_on_clean_text:
+        # Also deep-dive when email AND phone are both missing: designed
+        # (Canva-style) resumes often draw the contact sidebar as an image,
+        # so the rest of the text parses fine and the score stays high.
+        missing_contact = not (extracted.email or extracted.phone)
+        if (score.needs_ocr_deep_dive(threshold=OCR_DEEP_DIVE_SCORE_THRESHOLD) or missing_contact) \
+                and not llm_failed_on_clean_text:
             logger.info(
-                f"Resume#{resume.id}: parse score {score.total_score} <= "
-                f"{OCR_DEEP_DIVE_SCORE_THRESHOLD}, attempting OCR deep-dive"
+                f"Resume#{resume.id}: parse score {score.total_score} "
+                f"(threshold {OCR_DEEP_DIVE_SCORE_THRESHOLD}), missing_contact={missing_contact}, "
+                f"attempting OCR deep-dive"
             )
             try:
                 if resume.ocr_deep_dive_attempted:
@@ -173,6 +179,14 @@ def process_resume(resume_id: int) -> None:
                         ocr_deep_dive_used = True
                         resume.raw_text = raw_text
                         resume.save(update_fields=['raw_text'])
+                    elif missing_contact and not ocr_needs_review:
+                        # Original parse is better overall; just take the
+                        # contact details OCR found in the image sidebar.
+                        extracted.email = extracted.email or ocr_extracted.email
+                        extracted.phone = extracted.phone or ocr_extracted.phone
+                        if extracted.email or extracted.phone:
+                            score = compute_parse_score(extracted, raw_text)
+                            ocr_deep_dive_used = True
                 else:
                     logger.info(f"Resume#{resume.id}: deep-dive OCR produced no usable text, keeping original")
             except Exception as exc:

@@ -10,6 +10,8 @@ from docx import Document
 from pdf2image import convert_from_path
 from PIL import Image
 
+from .deep_dive_ocr import deep_dive_ocr_extract
+
 logger = logging.getLogger('bulkresume')
 
 # ── Windows-specific tool paths ────────────────────────────────────────────
@@ -115,6 +117,13 @@ def extract_text(file_path: str, file_type: str) -> str:
     if not extractor:
         raise ValueError(f"No extractor for type: {file_type}")
     text = extractor(file_path)
+    if (not text or len(text) < 20) and file_type in ('pdf_scanned', 'image'):
+        # Plain grayscale OCR reads nothing from low-contrast phone photos of
+        # a page (grey background, glare). The deep-dive preprocessing
+        # (denoise + adaptive threshold) handles those, so try it before
+        # giving up -- otherwise we'd fail here and never reach the deep-dive.
+        logger.info(f"{file_path}: first-pass OCR found no text, retrying with deep-dive OCR")
+        text = deep_dive_ocr_extract(file_path, file_type)
     if not text or len(text) < 20:
         raise ValueError("Extraction produced negligible text")
     return text
