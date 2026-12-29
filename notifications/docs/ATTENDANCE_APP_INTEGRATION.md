@@ -56,7 +56,7 @@ How the work is split between the two channels:
 
 | What | Value |
 |---|---|
-| Socket.IO server | `https://astro-buddy.in`, path `/socket.io/` |
+| Socket.IO server | `https://astro-buddy.in`, path **`/django/socket.io/`** (not `/socket.io/`, which is a different app on this domain) |
 | REST base | `https://astro-buddy.in/django/api/` |
 | Location REST base | `https://astro-buddy.in/django/api/attendance/location/` |
 | Notification REST base | `https://astro-buddy.in/django/api/attendance/notifications/` |
@@ -126,7 +126,7 @@ Rules the server enforces (you don't need to re-implement them):
 | 2 | The app has the **WhiteForce Attendance** Firebase project set up (`google-services.json`). The server already sends through this project. | App |
 | 3 | Add the Socket.IO client: `implementation("io.socket:socket.io-client:2.1.1")` | App |
 | 4 | Add Google Play Services location: `implementation("com.google.android.gms:play-services-location:21.3.0")` | App |
-| 5 | Server URLs (confirm with the backend team for your environment):<br>• Socket: `https://astro-buddy.in`, path `/socket.io/`<br>• REST base: `https://astro-buddy.in/django/api/attendance/location/` | — |
+| 5 | Server URLs (confirm with the backend team for your environment):<br>• Socket: `https://astro-buddy.in`, path `/django/socket.io/`<br>• REST base: `https://astro-buddy.in/django/api/attendance/location/` | — |
 
 > Use **websocket transport only** (`transports = arrayOf("websocket")`). It is faster and avoids sticky-session problems on the server.
 
@@ -192,7 +192,7 @@ import org.json.JSONObject
 
 fun createSocket(jwt: String): Socket {
     val opts = IO.Options.builder()
-        .setPath("/socket.io/")
+        .setPath("/django/socket.io/")
         .setTransports(arrayOf("websocket"))
         .setAuth(mapOf("token" to jwt))
         .setReconnection(true)
@@ -661,7 +661,7 @@ Use the **same socket** as live location, connected with the user's JWT. Subscri
 
 ```kotlin
 val opts = IO.Options.builder()
-    .setPath("/socket.io/")
+    .setPath("/django/socket.io/")
     .setTransports(arrayOf("websocket"))
     .setAuth(mapOf("token" to jwt))
     .setQuery("tags=att_user_${userId},att_company_${companyId}")
