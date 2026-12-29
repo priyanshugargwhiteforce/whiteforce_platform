@@ -180,6 +180,15 @@ FCM_CREDENTIALS = {
     ),
 }
 
+# Optional: the Firebase project to send to, when it differs from the key's own
+# project (e.g. reusing the jobs key for attendance after granting it
+# "Firebase Cloud Messaging API Admin" on the attendance project). Empty = the
+# key's own project, as before.
+FCM_PROJECT_IDS = {
+    'jobs': os.environ.get('FCM_PROJECT_JOBS', ''),
+    'attendance': os.environ.get('FCM_PROJECT_ATTENDANCE', ''),
+}
+
 # ── Logging ───────────────────────────────────────────────────────────────────
 LOGS_DIR = BASE_DIR / 'logs'
 LOGS_DIR.mkdir(exist_ok=True)

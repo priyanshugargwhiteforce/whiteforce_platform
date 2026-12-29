@@ -46,7 +46,9 @@ def get_firebase_app(domain: str):
         app = firebase_admin.get_app(name=domain)
     except ValueError:
         cred = credentials.Certificate(cred_path)
-        app = firebase_admin.initialize_app(cred, name=domain)
+        project_id = getattr(settings, 'FCM_PROJECT_IDS', {}).get(domain)
+        options = {'projectId': project_id} if project_id else None
+        app = firebase_admin.initialize_app(cred, options, name=domain)
 
     _initialized_apps[domain] = app
     return app
