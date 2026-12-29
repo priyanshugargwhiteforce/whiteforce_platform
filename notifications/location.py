@@ -268,11 +268,17 @@ def send_location_command(company_id, employee_id, command, extra=None) -> dict:
         logger.error("Location %s | FCM failed | %s/%s | %s", command, company_id, employee_id, exc)
         return {'tokens': len(tokens), 'sent': 0, 'error': str(exc)}
 
+    # Only "unregistered" means the token itself is dead. A sender-id
+    # mismatch means the server is using a different Firebase project's key
+    # than the app was built with -- a config problem, so keep the token.
     dead = [
         t for t, r in zip(tokens, response.responses)
-        if not r.success and isinstance(r.exception, (messaging.UnregisteredError,
-                                                      messaging.SenderIdMismatchError))
+        if not r.success and isinstance(r.exception, messaging.UnregisteredError)
     ]
+    if any(not r.success and isinstance(r.exception, messaging.SenderIdMismatchError)
+           for r in response.responses):
+        logger.error("Location %s | FCM SenderIdMismatch: the server's Firebase key is not "
+                     "from the attendance app's Firebase project", command)
     if dead:
         EmployeeDevice.objects.filter(fcm_token__in=dead).delete()
     logger.info("Location %s | FCM | %s/%s | sent=%d failed=%d pruned=%d",
