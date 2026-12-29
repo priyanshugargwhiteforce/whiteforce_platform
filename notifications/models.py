@@ -224,3 +224,86 @@ class NotificationDeliveryLog(models.Model):
 
     def __str__(self):
         return f"{self.notification_id} -> {self.fcm_token[:16]}... [{self.status}]"
+
+# ── Live employee location (attendance app) ─────────────────────────────────
+# Ids are strings coming from the attendance backend's JWT (sub/company_id);
+# this service has no user table of its own.
+
+class EmployeeDevice(models.Model):
+    """FCM token of an employee's phone, registered by the app itself, so
+    track_start can wake the phone even when the app is closed."""
+
+    company_id = models.CharField(max_length=64)
+    employee_id = models.CharField(max_length=64)
+    fcm_token = models.CharField(max_length=512, unique=True)
+    platform = models.CharField(max_length=20, blank=True, default='android')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['company_id', 'employee_id'])]
+
+    def __str__(self):
+        return f"{self.company_id}/{self.employee_id} -> {self.fcm_token[:16]}..."
+
+
+class EmployeeLastLocation(models.Model):
+    """Latest known position only (one row per employee, overwritten), so a
+    manager sees a marker immediately instead of an empty map. No history."""
+
+    company_id = models.CharField(max_length=64)
+    employee_id = models.CharField(max_length=64)
+    latitude = models.FloatField()
+    longitude = models.FloatField()
+    accuracy = models.FloatField(blank=True, null=True)   # metres
+    speed = models.FloatField(blank=True, null=True)      # m/s
+    heading = models.FloatField(blank=True, null=True)    # degrees
+    battery = models.PositiveSmallIntegerField(blank=True, null=True)  # %
+    recorded_at = models.DateTimeField()   # when the phone took the fix
+    updated_at = models.DateTimeField(auto_now=True)  # when we received it
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['company_id', 'employee_id'], name='uniq_last_location'),
+        ]
+
+    def as_payload(self):
+        return {
+            "employee_id": self.employee_id,
+            "lat": self.latitude,
+            "lng": self.longitude,
+            "accuracy": self.accuracy,
+            "speed": self.speed,
+            "heading": self.heading,
+            "battery": self.battery,
+            "ts": self.recorded_at.isoformat(),
+            "received_at": self.updated_at.isoformat(),
+        }
+
+
+class TrackingSession(models.Model):
+    """One manager watching one employee from one socket connection.
+    Active while ended_at is null; the employee shares location only while
+    at least one session for them is active. Kept afterwards as an audit
+    trail of who watched whom and when."""
+
+    STATUS_CHOICES = (
+        ('requested', 'Requested'),   # waiting for the phone's first fix
+        ('sharing', 'Sharing'),
+        ('offline', 'Offline'),       # no fix for LOCATION_OFFLINE_AFTER_SECONDS
+    )
+
+    company_id = models.CharField(max_length=64)
+    employee_id = models.CharField(max_length=64)
+    manager_id = models.CharField(max_length=64)
+    manager_sid = models.CharField(max_length=64, db_index=True)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='requested')
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(blank=True, null=True)
+    end_reason = models.CharField(max_length=30, blank=True, default='')
+
+    class Meta:
+        ordering = ['-started_at']
+        indexes = [models.Index(fields=['company_id', 'employee_id', 'ended_at'])]
+
+    def __str__(self):
+        return f"{self.manager_id} -> {self.company_id}/{self.employee_id} [{self.status}]"

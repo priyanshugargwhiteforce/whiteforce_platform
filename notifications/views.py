@@ -3,6 +3,7 @@ import logging
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -49,6 +50,7 @@ class CreateNotificationView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  30/minute per IP  (create_notification scope)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [CreateNotificationThrottle]
 
     def post(self, request, domain):
@@ -106,6 +108,7 @@ class SendNotificationView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  20/minute per IP  (send_notification scope)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [SendNotificationThrottle]
 
     def post(self, request, domain):
@@ -268,6 +271,7 @@ class ValidateTokensView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  15/minute per IP  (validate_tokens scope)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [ValidateTokensThrottle]
 
     def post(self, request, domain):
@@ -355,6 +359,7 @@ class SendWiraNotificationView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  per send_wira scope (SendWiraThrottle)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [SendWiraThrottle]
 
     def post(self, request, domain, *args, **kwargs):
@@ -546,6 +551,7 @@ class BroadcastNotificationView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  20/minute per IP  (reuses send_notification scope)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [SendNotificationThrottle]
 
     def post(self, request, domain):
@@ -696,6 +702,7 @@ class UpdateNotificationView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  20/minute per IP  (reuses send_notification scope)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [SendNotificationThrottle]
 
     def patch(self, request, domain, pk):
@@ -777,6 +784,7 @@ class DeleteNotificationView(APIView):
     Protected by:  X-API-KEY header
     Rate limited:  20/minute per IP  (reuses send_notification scope)
     """
+    permission_classes = [IsAuthenticated]
     throttle_classes = [SendNotificationThrottle]
 
     def delete(self, request, domain, pk):

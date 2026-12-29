@@ -47,3 +47,6 @@ class ValidateTokensThrottle(_LoggedThrottle):
 
 class SendWiraThrottle(CreateNotificationThrottle):
     scope = 'send_wira'
+
+class LocationApiThrottle(_LoggedThrottle):
+    scope = 'location_api'

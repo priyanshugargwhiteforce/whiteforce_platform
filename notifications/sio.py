@@ -53,6 +53,12 @@ CLIENT → SERVER EVENTS
 ────────────────────────
     "subscribe"      {"tags": ["branch_5"]}
     "unsubscribe"    {"tags": ["branch_5"]}
+
+LIVE LOCATION (attendance app)
+───────────────────────────────
+Connect with auth {"token": "<user JWT>"} instead of api_key to use the
+track_start / track_stop / location_update / location_status events.
+Those handlers live in location.py; contract in notifications/docs/ATTENDANCE_APP_INTEGRATION.md.
 """
 
 import logging
@@ -60,6 +66,8 @@ import os
 
 import socketio
 from django.conf import settings
+
+from .user_token import InvalidUserToken, verify_user_token
 
 logger = logging.getLogger('notifications')
 
@@ -102,22 +110,36 @@ def _room_name(tag: str) -> str:
 
 @sio.event
 async def connect(sid, environ, auth):
-    # ── 1) Authenticate (same shared API key as the REST API) ──────────
-    api_key = (auth or {}).get('api_key', '') if auth else ''
-    if not api_key:
-        # fall back to query string, for clients that can't send `auth`
-        from urllib.parse import parse_qs
-        qs = parse_qs(environ.get('QUERY_STRING', ''))
-        api_key = qs.get('api_key', [''])[0]
-
-    expected = getattr(settings, 'API_SECRET_KEY', '')
-    if not expected or api_key != expected:
-        logger.warning("SIO connect rejected | bad/missing api_key | sid=%s", sid)
-        raise socketio.exceptions.ConnectionRefusedError('unauthorized')
-
-    # ── 2) Read initial tags from query string ──────────────────────────
     from urllib.parse import parse_qs
     qs = parse_qs(environ.get('QUERY_STRING', ''))
+
+    # ── 1) Authenticate ─────────────────────────────────────────────────
+    # A per-user JWT (`token`) identifies the user and unlocks the live
+    # location events (location.py). Without one, the shared API key still
+    # works for plain tag subscriptions, exactly as before.
+    token = (auth or {}).get('token', '') if auth else ''
+    if not token:
+        token = qs.get('token', [''])[0]
+
+    identity = None
+    if token:
+        try:
+            identity = verify_user_token(token)
+        except InvalidUserToken as exc:
+            logger.warning("SIO connect rejected | bad user token (%s) | sid=%s", exc, sid)
+            raise socketio.exceptions.ConnectionRefusedError('unauthorized')
+    else:
+        api_key = (auth or {}).get('api_key', '') if auth else ''
+        if not api_key:
+            # fall back to query string, for clients that can't send `auth`
+            api_key = qs.get('api_key', [''])[0]
+
+        expected = getattr(settings, 'API_SECRET_KEY', '')
+        if not expected or api_key != expected:
+            logger.warning("SIO connect rejected | bad/missing api_key | sid=%s", sid)
+            raise socketio.exceptions.ConnectionRefusedError('unauthorized')
+
+    # ── 2) Read initial tags from query string ──────────────────────────
     raw_tags = qs.get('tags', [''])[0]
     tags = [t.strip() for t in raw_tags.split(',') if t.strip()][:MAX_TAGS_PER_CONNECTION]
 
@@ -125,17 +147,28 @@ async def connect(sid, environ, auth):
     for tag in tags:
         await _subscribe(sid, tag)
 
-    logger.info("SIO connected | tags=%s | sid=%s", tags, sid)
-    await sio.emit('connected', {'subscribed_tags': sorted(_sid_tags[sid])}, to=sid)
+    connected = {'subscribed_tags': sorted(_sid_tags[sid])}
+    if identity:
+        await sio.save_session(sid, {'identity': identity})
+        await location.on_identity_connected(sid, identity)
+        connected['user'] = {'user_id': identity.user_id, 'role': identity.role,
+                             'company_id': identity.company_id}
+
+    logger.info("SIO connected | user=%s | tags=%s | sid=%s", identity or '-', tags, sid)
+    await sio.emit('connected', connected, to=sid)
 
 
 @sio.event
-async def disconnect(sid):
+async def disconnect(sid, reason=None):
     # Leave every room we joined, so this dead socket doesn't get
     # messages broadcast to it anymore.
     for tag in list(_sid_tags.get(sid, [])):
         await sio.leave_room(sid, _room_name(tag))
     _sid_tags.pop(sid, None)
+    try:
+        await location.on_disconnect(sid)
+    except Exception:
+        logger.exception("Location cleanup on disconnect failed | sid=%s", sid)
     logger.info("SIO disconnected | sid=%s", sid)
 
 
@@ -173,3 +206,7 @@ async def _unsubscribe(sid, tag):
         return
     await sio.leave_room(sid, _room_name(tag))
     _sid_tags[sid].discard(tag)
+
+# Registers the live-location event handlers on `sio`. Imported last
+# because location.py itself imports `sio` from this module.
+from . import location  # noqa: E402

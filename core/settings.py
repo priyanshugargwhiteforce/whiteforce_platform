@@ -20,6 +20,16 @@ ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', '127.0.0.1,localhost,*').
 # Clients must send:  X-API-KEY: <value>  header on every notification request.
 API_SECRET_KEY = os.environ.get('API_SECRET_KEY', '')
 
+# ── Live employee location (attendance app) ───────────────────────────────────
+# The attendance backend signs a per-user JWT with this shared secret; the
+# apps send it on the Socket.IO connection and as "Authorization: Bearer".
+# Empty = every location request is rejected.
+ATTENDANCE_JWT_SECRET = os.environ.get('ATTENDANCE_JWT_SECRET', '')
+ATTENDANCE_JWT_ALGORITHM = os.environ.get('ATTENDANCE_JWT_ALGORITHM', 'HS256')
+LOCATION_MIN_INTERVAL_SECONDS = int(os.environ.get('LOCATION_MIN_INTERVAL_SECONDS', '3'))
+LOCATION_OFFLINE_AFTER_SECONDS = int(os.environ.get('LOCATION_OFFLINE_AFTER_SECONDS', '60'))
+LOCATION_SESSION_MAX_MINUTES = int(os.environ.get('LOCATION_SESSION_MAX_MINUTES', '30'))
+
 # ── Installed Apps ────────────────────────────────────────────────────────────
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -127,7 +137,8 @@ REST_FRAMEWORK = {
         'bulk_resume_upload': '10/minute',
         'single_resume_parse': '20/minute',
         'jd_resume_match': '5/minute',
-        
+        'location_api': '60/minute',
+
     },
     'DEFAULT_PARSER_CLASSES': [
         'rest_framework.parsers.MultiPartParser',

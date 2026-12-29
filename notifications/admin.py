@@ -46,3 +46,25 @@ class NotificationDeliveryLogAdmin(admin.ModelAdmin):
     list_display = ('id', 'notification', 'fcm_token', 'status', 'sent_at')
     list_filter = ('status',)
     search_fields = ('fcm_token',)
+
+# ── Live employee location (attendance app) ─────────────────────────────────
+from .models import EmployeeDevice, EmployeeLastLocation, TrackingSession  # noqa: E402
+
+
+@admin.register(EmployeeDevice)
+class EmployeeDeviceAdmin(admin.ModelAdmin):
+    list_display = ('id', 'company_id', 'employee_id', 'platform', 'updated_at')
+    search_fields = ('company_id', 'employee_id')
+
+
+@admin.register(EmployeeLastLocation)
+class EmployeeLastLocationAdmin(admin.ModelAdmin):
+    list_display = ('company_id', 'employee_id', 'latitude', 'longitude', 'accuracy', 'battery', 'recorded_at', 'updated_at')
+    search_fields = ('company_id', 'employee_id')
+
+
+@admin.register(TrackingSession)
+class TrackingSessionAdmin(admin.ModelAdmin):
+    list_display = ('id', 'company_id', 'manager_id', 'employee_id', 'status', 'started_at', 'ended_at', 'end_reason')
+    list_filter = ('status', 'end_reason')
+    search_fields = ('company_id', 'manager_id', 'employee_id')
